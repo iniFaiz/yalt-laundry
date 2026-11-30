@@ -17,8 +17,8 @@ void main() {
       ? 'Jalankan dengan --dart-define-from-file=.env --dart-define-from-file=.env.test'
       : false;
 
-  const prabowoPhone = '081234567890';
-  const jokowiPhone = '089876543210';
+  const custAPhone = '081234567890';
+  const custBPhone = '089876543210';
 
   // client baru per pengguna agar sesi login tidak saling tercampur
   Future<SupabaseClient> loginAs(String phone, [String? password]) async {
@@ -38,36 +38,36 @@ void main() {
       );
 
   late SupabaseClient admin;
-  late SupabaseClient prabowo;
-  late SupabaseClient jokowi;
-  late String prabowoId;
+  late SupabaseClient custA;
+  late SupabaseClient custB;
+  late String custAId;
   late String serviceId;
 
   setUpAll(() async {
     if (Env.isMissing) return;
     admin = await loginAs(adminPhone);
-    prabowo = await loginAs(prabowoPhone);
-    jokowi = await loginAs(jokowiPhone);
-    prabowoId = prabowo.auth.currentUser!.id;
+    custA = await loginAs(custAPhone);
+    custB = await loginAs(custBPhone);
+    custAId = custA.auth.currentUser!.id;
     final services = await ServiceRepository(admin).fetchServices();
     serviceId = services.firstWhere((s) => s.isActive).id;
   });
 
   tearDownAll(() async {
     if (Env.isMissing) return;
-    for (final c in [admin, prabowo, jokowi]) {
+    for (final c in [admin, custA, custB]) {
       await c.auth.signOut();
     }
   });
 
   test('Alur demo: admin buat pesanan -> pelanggan lihat -> update status -> scan QR -> selesai', () async {
     final adminRepo = OrderRepository(admin);
-    final prabowoRepo = OrderRepository(prabowo);
-    final jokowiRepo = OrderRepository(jokowi);
+    final custARepo = OrderRepository(custA);
+    final custBRepo = OrderRepository(custB);
 
     // admin membuat pesanan 2 item
     final created = await adminRepo.createOrder(
-      customerId: prabowoId,
+      customerId: custAId,
       items: [
         OrderItemInput(serviceId: serviceId, weightKg: 2.5),
         OrderItemInput(serviceId: serviceId, weightKg: 1),
@@ -82,26 +82,26 @@ void main() {
     expect(created.histories.single.toStatus, 'diterima');
 
     // RLS: pemilik melihat, pelanggan lain tidak
-    expect((await prabowoRepo.fetchOrders()).any((o) => o.id == created.id), isTrue);
-    expect((await jokowiRepo.fetchOrders()).any((o) => o.id == created.id), isFalse);
-    await expectLater(jokowiRepo.fetchOrder(created.id), postgrestError('PGRST116'));
-    await expectLater(jokowiRepo.fetchPickupToken(created.id), postgrestError('PT404', 'order_not_found'));
+    expect((await custARepo.fetchOrders()).any((o) => o.id == created.id), isTrue);
+    expect((await custBRepo.fetchOrders()).any((o) => o.id == created.id), isFalse);
+    await expectLater(custBRepo.fetchOrder(created.id), postgrestError('PGRST116'));
+    await expectLater(custBRepo.fetchPickupToken(created.id), postgrestError('PT404', 'order_not_found'));
 
     // pelanggan tidak bisa mengubah status / membuat pesanan
-    await expectLater(prabowoRepo.updateStatus(created.id, 'dicuci'), postgrestError('42501'));
+    await expectLater(custARepo.updateStatus(created.id, 'dicuci'), postgrestError('42501'));
 
     // transisi tidak valid ditolak
     await expectLater(adminRepo.updateStatus(created.id, 'siap_diambil'), postgrestError('PT409', 'invalid_transition'));
     await expectLater(adminRepo.updateStatus(created.id, 'diambil'), postgrestError('PT409', 'pickup_requires_qr'));
 
     // QR belum aktif sebelum siap diambil (token belum dikirim)
-    expect(await prabowoRepo.fetchPickupToken(created.id), isNull);
+    expect(await custARepo.fetchPickupToken(created.id), isNull);
 
     // alur valid -> token aktif saat siap_diambil
     await adminRepo.updateStatus(created.id, 'dicuci');
     final ready = await adminRepo.updateStatus(created.id, 'siap_diambil');
     expect(ready.isReadyForPickup, isTrue);
-    final token = (await prabowoRepo.fetchPickupToken(created.id))!;
+    final token = (await custARepo.fetchPickupToken(created.id))!;
     expect(token, matches(RegExp(r'^[0-9a-f]{32}$')));
 
     // dua scan QR bersamaan dari dua sesi admin: tepat satu yang berhasil (row lock)
@@ -116,10 +116,10 @@ void main() {
 
     // QR dipakai ulang ditolak, token tidak dikirim lagi
     await expectLater(adminRepo.pickupByToken(token), postgrestError('PT409', 'token_used'));
-    expect(await prabowoRepo.fetchPickupToken(created.id), isNull);
+    expect(await custARepo.fetchPickupToken(created.id), isNull);
 
     // riwayat status lengkap dari trigger, terlihat oleh pelanggan
-    final finished = await prabowoRepo.fetchOrder(created.id);
+    final finished = await custARepo.fetchOrder(created.id);
     expect(finished.isCollected, isTrue);
     expect(finished.histories.map((h) => h.toStatus), ['diterima', 'dicuci', 'siap_diambil', 'diambil']);
   }, skip: skip);
@@ -130,7 +130,7 @@ void main() {
     final before = await countOrders();
     await expectLater(
       OrderRepository(admin).createOrder(
-        customerId: prabowoId,
+        customerId: custAId,
         items: [
           OrderItemInput(serviceId: serviceId, weightKg: 3),
           OrderItemInput(serviceId: serviceId, weightKg: -1),
@@ -144,7 +144,7 @@ void main() {
 
   test('Pelanggan tidak bisa membaca kolom pickup_token secara langsung', () async {
     await expectLater(
-      prabowo.from('orders').select('pickup_token').limit(1),
+      custA.from('orders').select('pickup_token').limit(1),
       postgrestError('42501'),
     );
   }, skip: skip);
@@ -163,7 +163,7 @@ void main() {
       await client.auth.signOut();
 
       // pelanggan biasa tidak boleh memakai RPC admin
-      await expectLater(CustomerRepository(prabowo).createCustomer('Penyusup', '089911112222', 'rahasia123'), postgrestError('42501'));
+      await expectLater(CustomerRepository(custA).createCustomer('Penyusup', '089911112222', 'rahasia123'), postgrestError('42501'));
     } finally {
       await repo.deleteCustomer(created.id);
     }

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'config/env.dart';
 import 'models/customer_model.dart';
@@ -9,10 +8,8 @@ import 'screens/login_screen.dart';
 import 'widgets/app_logo.dart';
 
 Future<void> main() async {
-  // binding harus siap sebelum memanggil SystemChrome
+  // binding harus siap sebelum inisialisasi plugin
   WidgetsFlutterBinding.ensureInitialized();
-  // kunci orientasi layar hanya vertikal (portrait), mode horizontal dimatikan
-  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
   // tampilkan petunjuk di layar (bukan crash) jika app dijalankan tanpa .env
   if (Env.isMissing) {
@@ -51,6 +48,7 @@ class MyApp extends StatelessWidget {
 }
 
 /// Gerbang awal: memulihkan sesi Supabase tersimpan jika ada, atau menampilkan LoginScreen.
+/// Jika gagal karena jaringan offline, sesi tetap dipertahankan dan pengguna bisa menekan Coba Lagi.
 class _AuthGate extends StatefulWidget {
   const _AuthGate();
 
@@ -59,7 +57,21 @@ class _AuthGate extends StatefulWidget {
 }
 
 class _AuthGateState extends State<_AuthGate> {
-  late final Future<CustomerModel?> _sessionFuture = AuthRepository.instance.restoreSession();
+  late Future<CustomerModel?> _sessionFuture = AuthRepository.instance.restoreSession();
+
+  void _retry() {
+    setState(() {
+      _sessionFuture = AuthRepository.instance.restoreSession();
+    });
+  }
+
+  Future<void> _signOutToLogin() async {
+    await AuthRepository.instance.signOut();
+    if (!mounted) return;
+    setState(() {
+      _sessionFuture = Future<CustomerModel?>.value(null);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -81,6 +93,42 @@ class _AuthGateState extends State<_AuthGate> {
                     child: CircularProgressIndicator(strokeWidth: 2.5),
                   ),
                 ],
+              ),
+            ),
+          );
+        }
+        if (snapshot.hasError) {
+          final message = snapshot.error is AuthFailure
+              ? (snapshot.error as AuthFailure).message
+              : 'Tidak dapat terhubung ke server. Periksa koneksi internet lalu coba lagi.';
+          return Scaffold(
+            backgroundColor: Colors.white,
+            body: SafeArea(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const AppLogo(size: 88),
+                      const SizedBox(height: 20),
+                      const Icon(Icons.cloud_off, size: 40, color: Colors.grey),
+                      const SizedBox(height: 12),
+                      Text(message, textAlign: TextAlign.center),
+                      const SizedBox(height: 20),
+                      FilledButton.icon(
+                        onPressed: _retry,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Coba Lagi'),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: _signOutToLogin,
+                        child: const Text('Keluar ke Halaman Login'),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           );

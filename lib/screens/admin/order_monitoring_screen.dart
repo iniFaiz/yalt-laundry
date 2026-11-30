@@ -220,12 +220,6 @@ class OrderMonitoringScreenState extends State<OrderMonitoringScreen> {
     final completedCount = _summary?.completedCount ?? allCompleted.length;
     final totalRevenue =
         _summary?.collectedRevenue ?? allCompleted.fold<double>(0.0, (sum, o) => sum + o.totalPrice);
-    final header = Column(
-      children: [
-        _buildReportCard(activeCount, completedCount, totalRevenue),
-        _buildSearchField(),
-      ],
-    );
 
     return DefaultTabController(
       length: 2,
@@ -248,18 +242,35 @@ class OrderMonitoringScreenState extends State<OrderMonitoringScreen> {
           icon: const Icon(Icons.qr_code_scanner),
           label: const Text('Scan QR Pickup'),
         ),
-        // kartu laporan & pencarian ditaruh di dalam list tiap tab agar ikut ter-scroll
+        // kartu laporan & satu kolom pencarian ditaruh di luar TabBarView agar tidak berbagi
+        // satu TextEditingController di dua TextField sekaligus dan fokus keyboard tidak hilang
         body: _isLoading
             ? const Center(child: CircularProgressIndicator())
-            : TabBarView(
+            : Column(
                 children: [
-                  RefreshIndicator(
-                    onRefresh: _loadOrders,
-                    child: _buildOrderList(active, isActiveList: true, header: header),
-                  ),
-                  RefreshIndicator(
-                    onRefresh: _loadOrders,
-                    child: _buildOrderList(completed, isActiveList: false, header: header),
+                  if (_errorMessage == null || _orders.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                      child: Column(
+                        children: [
+                          _buildReportCard(activeCount, completedCount, totalRevenue),
+                          _buildSearchField(),
+                        ],
+                      ),
+                    ),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        RefreshIndicator(
+                          onRefresh: _loadOrders,
+                          child: _buildOrderList(active, isActiveList: true),
+                        ),
+                        RefreshIndicator(
+                          onRefresh: _loadOrders,
+                          child: _buildOrderList(completed, isActiveList: false),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -336,7 +347,7 @@ class OrderMonitoringScreenState extends State<OrderMonitoringScreen> {
     );
   }
 
-  Widget _buildOrderList(List<OrderModel> orders, {required bool isActiveList, required Widget header}) {
+  Widget _buildOrderList(List<OrderModel> orders, {required bool isActiveList}) {
     if (_errorMessage != null && _orders.isEmpty) {
       return ErrorStateView(
         message: _errorMessage!,
@@ -353,7 +364,6 @@ class OrderMonitoringScreenState extends State<OrderMonitoringScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(12),
         children: [
-          header,
           EmptyStateView(
             message: _searchQuery.trim().isNotEmpty
                 ? 'Pesanan tidak ditemukan untuk "${_searchQuery.trim()}"'
@@ -368,13 +378,9 @@ class OrderMonitoringScreenState extends State<OrderMonitoringScreen> {
 
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 88), // ruang bawah untuk tombol mengambang
-      // item pertama adalah kartu laporan + pencarian, sisanya kartu pesanan
-      itemCount: orders.length + 1,
-      itemBuilder: (context, index) {
-        if (index == 0) return header;
-        return _buildOrderCard(orders[index - 1], isActiveList);
-      },
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 88), // ruang bawah untuk tombol mengambang
+      itemCount: orders.length,
+      itemBuilder: (context, index) => _buildOrderCard(orders[index], isActiveList),
     );
   }
 

@@ -43,7 +43,7 @@ void main() {
     TestWidgetsFlutterBinding.instance.platformDispatcher.views.first.reset();
   });
 
-  testWidgets('Halaman login tampil dan toggle password berfungsi', (WidgetTester tester) async {
+  testWidgets('Halaman login tampil, toggle password, dan Kebijakan Privasi berfungsi', (WidgetTester tester) async {
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
 
@@ -56,6 +56,12 @@ void main() {
     await tester.tap(find.byIcon(Icons.visibility_off_outlined));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.visibility_outlined), findsOneWidget);
+
+    // tautan kebijakan privasi dapat dibuka dari halaman login
+    await tester.tap(find.text('Kebijakan Privasi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kebijakan Privasi YALT'), findsOneWidget);
+    expect(find.textContaining('Hapus Akun Permanen'), findsOneWidget);
   });
 
   testWidgets('Login gagal menampilkan pesan error', (WidgetTester tester) async {
@@ -67,13 +73,24 @@ void main() {
     expect(find.text('Nomor HP atau password salah'), findsOneWidget);
   });
 
-  testWidgets('Login admin masuk ke panel admin', (WidgetTester tester) async {
+  testWidgets('Login admin masuk ke panel admin dan bisa ganti password', (WidgetTester tester) async {
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
 
     await _login(tester, '081111111111', 'ayamgoreng');
 
     expect(find.text('Panel Kasir / Admin'), findsOneWidget);
+
+    // ganti password admin langsung dari AppBar
+    await tester.tap(find.byTooltip('Ganti Password Admin'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).at(0), 'ayamgoreng');
+    await tester.enterText(find.byType(TextFormField).at(1), 'adminbaru123');
+    await tester.enterText(find.byType(TextFormField).at(2), 'adminbaru123');
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Password admin berhasil diubah.'), findsOneWidget);
+    expect(backend.passwords['081111111111'], 'adminbaru123');
 
     // semua tab admin bisa dibuka tanpa error tampilan
     await tester.tap(find.text('Monitoring'));
@@ -91,7 +108,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await _login(tester, '081234567890', 'ayamgoreng');
-    expect(find.text('Halo, Prabowo 👋'), findsOneWidget);
+    expect(find.text('Halo, Budi Santoso 👋'), findsOneWidget);
     // pesanan milik pelanggan lain tidak tampil
     expect(find.text('ORD-00002'), findsNothing);
 
@@ -115,7 +132,7 @@ void main() {
     // pop kembali ke beranda pelanggan
     await tester.tap(find.byTooltip('Kembali'));
     await tester.pumpAndSettle();
-    expect(find.text('Halo, Prabowo 👋'), findsOneWidget);
+    expect(find.text('Halo, Budi Santoso 👋'), findsOneWidget);
   });
 
   testWidgets('Admin menambah pelanggan baru di tab Pelanggan', (WidgetTester tester) async {
@@ -128,13 +145,13 @@ void main() {
     await tester.tap(find.text('Pelanggan'));
     await tester.pumpAndSettle();
     expect(find.text('Data Pelanggan'), findsOneWidget);
-    expect(find.text('Prabowo'), findsOneWidget);
+    expect(find.text('Budi Santoso'), findsOneWidget);
     expect(find.text('081234567890 • 1 pesanan'), findsOneWidget);
 
     // nomor hp salah format memunculkan pesan validasi
     await tester.tap(find.text('Tambah Pelanggan'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).at(0), 'Gibran');
+    await tester.enterText(find.byType(TextFormField).at(0), 'Rina Kusuma');
     await tester.enterText(find.byType(TextFormField).at(1), '123');
     await tester.tap(find.text('Simpan'));
     await tester.pumpAndSettle();
@@ -147,7 +164,7 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(2), 'rahasia123');
     await tester.tap(find.text('Simpan'));
     await tester.pumpAndSettle();
-    expect(find.text('Gibran'), findsOneWidget);
+    expect(find.text('Rina Kusuma'), findsOneWidget);
     expect(find.text('085700000001 • 0 pesanan'), findsOneWidget);
 
     // pelanggan yang sudah punya pesanan ditolak dihapus (aturan dari server)
@@ -167,7 +184,7 @@ void main() {
     // buka dialog registrasi dari tab Kasir POS (dialog yang sama dengan tab Pelanggan)
     await tester.tap(find.byTooltip('Registrasi Pelanggan Baru'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).at(0), 'Kaesang');
+    await tester.enterText(find.byType(TextFormField).at(0), 'Andi Wijaya');
     await tester.enterText(find.byType(TextFormField).at(2), 'rahasia123');
 
     // nomor hp yang sudah dipakai pelanggan lain ditolak server
@@ -180,7 +197,7 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(1), '085700000002');
     await tester.tap(find.text('Simpan'));
     await tester.pumpAndSettle();
-    expect(find.text('Kaesang (085700000002)'), findsOneWidget);
+    expect(find.text('Andi Wijaya (085700000002)'), findsOneWidget);
     // tunggu snackbar sukses hilang agar tidak menutupi tombol simpan
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
@@ -202,7 +219,7 @@ void main() {
     await tester.ensureVisible(submitButton);
     await tester.tap(submitButton);
     await tester.pumpAndSettle();
-    expect(find.text('Pesanan untuk "Kaesang" berhasil dibuat!'), findsOneWidget);
+    expect(find.text('Pesanan untuk "Andi Wijaya" berhasil dibuat!'), findsOneWidget);
     expect(find.text('Bukti Pesanan'), findsOneWidget);
     expect(find.text('ORD-00003'), findsOneWidget);
     await tester.tap(find.text('Tutup'));
@@ -211,7 +228,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('-- Pilih Pelanggan --'), findsOneWidget);
     expect(find.text('Pilih Layanan'), findsOneWidget);
-    expect(backend.orders.first.customerName, 'Kaesang');
+    expect(backend.orders.first.customerName, 'Andi Wijaya');
   });
 
   testWidgets('Admin mengubah status pesanan di Monitoring', (WidgetTester tester) async {
@@ -285,7 +302,43 @@ void main() {
     expect(find.text('Nomor HP atau password salah'), findsOneWidget);
 
     await _login(tester, '089876543210', 'rahasia123');
-    expect(find.text('Halo, Jokowi 👋'), findsOneWidget);
+    expect(find.text('Halo, Siti Rahma 👋'), findsOneWidget);
+  });
+
+  testWidgets('Pelanggan hapus akun permanen di Profil: ditolak saat ada cucian aktif, berhasil saat selesai',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    // Budi Santoso punya ORD-00001 yang masih aktif (siap_diambil)
+    await _login(tester, '081234567890', 'ayamgoreng');
+    await tester.tap(find.text('Profil'));
+    await tester.pumpAndSettle();
+
+    final deleteTile = find.text('Hapus Akun Permanen');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(deleteTile);
+    await tester.pumpAndSettle();
+    await tester.tap(deleteTile);
+    await tester.pumpAndSettle();
+
+    // ditolak karena masih ada cucian aktif
+    await tester.enterText(
+      find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextFormField)),
+      'ayamgoreng',
+    );
+    await tester.tap(find.text('Hapus Permanen'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('masih ada cucian yang sedang berlangsung'), findsOneWidget);
+
+    // selesaikan pesanan di backend, lalu coba hapus lagi -> berhasil & kembali ke Login
+    backend.orders[0] = backend.copyWithStatus(backend.orders[0], 'diambil', usedAt: DateTime.now());
+    await tester.tap(find.text('Hapus Permanen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Login'), findsOneWidget);
+    expect(find.text('Akun dan data pribadi Anda telah dihapus secara permanen.'), findsOneWidget);
+    expect(backend.users.any((u) => u.phone == '081234567890'), isFalse);
   });
 
   testWidgets('Sesi tersimpan dipulihkan otomatis tanpa perlu login ulang', (WidgetTester tester) async {
@@ -293,8 +346,29 @@ void main() {
     await tester.pumpWidget(const MyApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('Halo, Prabowo 👋'), findsOneWidget);
+    expect(find.text('Halo, Budi Santoso 👋'), findsOneWidget);
     expect(find.text('Login'), findsNothing);
+  });
+
+  testWidgets('Offline saat restoreSession tidak langsung logout dan bisa Coba Lagi', (WidgetTester tester) async {
+    final fakeAuth = FakeAuthRepository(
+      backend,
+      savedUser: backend.users[1],
+      failRestoreWithNetworkError: true,
+    );
+    AuthRepository.instance = fakeAuth;
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    // sesi tidak dihapus; tampil tombol Coba Lagi
+    expect(find.text('Coba Lagi'), findsOneWidget);
+    expect(fakeAuth.savedUser, isNotNull);
+
+    // koneksi pulih -> tekan Coba Lagi langsung masuk ke beranda
+    fakeAuth.failRestoreWithNetworkError = false;
+    await tester.tap(find.text('Coba Lagi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Halo, Budi Santoso 👋'), findsOneWidget);
   });
 
   testWidgets('Form layanan menampilkan validasi dan menyimpan layanan baru urut abjad', (WidgetTester tester) async {
@@ -335,19 +409,28 @@ void main() {
     await tester.tap(find.text('Monitoring'));
     await tester.pumpAndSettle();
 
-    // cari berdasarkan kode pesanan
-    await tester.enterText(find.byType(TextField).first, 'ORD-00001');
+    // cari berdasarkan kode pesanan (hanya 1 TextField pencarian untuk kedua tab)
+    final monitoringSearch = find.widgetWithText(TextField, 'Cari kode ORD, nama, atau nomor HP...');
+    expect(monitoringSearch, findsOneWidget);
+    await tester.enterText(monitoringSearch, 'ORD-00001');
     await tester.pumpAndSettle();
-    expect(find.text('Prabowo'), findsOneWidget);
-    expect(find.text('Jokowi'), findsNothing);
+    expect(find.text('Budi Santoso'), findsOneWidget);
+    expect(find.text('Siti Rahma'), findsNothing);
+
+    // hasil kosong tetap mempertahankan kolom pencarian
+    await tester.enterText(monitoringSearch, 'TIDAKADA');
+    await tester.pumpAndSettle();
+    expect(find.text('Pesanan tidak ditemukan untuk "TIDAKADA"'), findsOneWidget);
+    expect(monitoringSearch, findsOneWidget);
 
     // pindah ke Pelanggan dan cari nama
     await tester.tap(find.text('Pelanggan'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, 'Jokowi');
+    final customerSearch = find.widgetWithText(TextField, 'Cari nama atau nomor HP...');
+    await tester.enterText(customerSearch, 'Siti');
     await tester.pumpAndSettle();
-    expect(find.text('Jokowi'), findsWidgets);
-    expect(find.text('Prabowo'), findsNothing);
+    expect(find.text('Siti Rahma'), findsWidgets);
+    expect(find.text('Budi Santoso'), findsNothing);
 
     // kembali ke Kasir POS: isian berat tetap tersimpan
     await tester.tap(find.text('Kasir POS'));

@@ -12,8 +12,9 @@ Dokumen ini berisi bukti setiap fitur database: tabel, relasi, constraint, index
 | `supabase/migrations/20261118000000_require_customer_initial_password.sql` | Wajibkan password awal pelanggan di `admin_create_customer` |
 | `supabase/migrations/20261118010000_block_public_signup.sql` | Blokir pendaftaran publik pada trigger `handle_new_user` |
 | `supabase/migrations/20261123000000_optimize_and_harden.sql` | Perketat `sp_get_pickup_token`, batas panjang teks, `fn_next_order_code`, optimasi RLS InitPlan, index, & daftar kolom Realtime |
+| `supabase/migrations/20261130000000_play_store_readiness_and_fixes.sql` | Cost bcrypt 10, `orders.customer_id` nullable (`ON DELETE SET NULL`), RPC `sp_delete_my_account()`, dan timestamp UTC di `sp_pickup_order` |
 | `supabase/seed.sql` | 4 layanan (+ estimasi jam) dan 3 akun demo |
-| `supabase/tests/order_flow_test.sql` | 36 tes SQL, semua data tes otomatis di-rollback |
+| `supabase/tests/order_flow_test.sql` | 39 tes SQL, semua data tes otomatis di-rollback |
 
 ---
 
@@ -125,6 +126,7 @@ Setiap error membawa `hint` yang bisa dibaca mesin, misalnya `invalid_transition
 | `admin_create_customer(name, phone, password)` | `POST /rest/v1/rpc/admin_create_customer` | Admin saja. Membuat akun di `auth.users` + `auth.identities`; profil dibuat trigger. Password awal **wajib** diisi admin (min. 6 karakter tanpa spasi, tanpa nilai default sejak migrasi `20261118000000`). |
 | `admin_update_customer(id, name, phone)` | `POST /rest/v1/rpc/admin_update_customer` | Admin saja. Mengubah profil & email login (`<hp>@yalt.test`). |
 | `admin_delete_customer(id)` | `POST /rest/v1/rpc/admin_delete_customer` | Admin saja. Ditolak jika pelanggan punya pesanan (`customer_has_orders`). |
+| `sp_delete_my_account()` | `POST /rest/v1/rpc/sp_delete_my_account` | Pelanggan saja (admin ditolak). Menghapus akun & profil sendiri secara permanen bila tidak ada cucian aktif (`has_active_orders`); riwayat pesanan selesai otomatis dianonimkan (`customer_id = null`). |
 
 ## 5. Trigger
 
@@ -201,8 +203,9 @@ Tanpa Supabase CLI (cara yang dipakai proyek ini): buka **Supabase Dashboard →
 6. `supabase/migrations/20261118000000_require_customer_initial_password.sql`
 7. `supabase/migrations/20261118010000_block_public_signup.sql`
 8. `supabase/migrations/20261123000000_optimize_and_harden.sql`
-9. `supabase/seed.sql` (aman dijalankan ulang)
-10. `supabase/tests/order_flow_test.sql` untuk verifikasi. Hasilnya tabel 36 baris yang semuanya `LULUS`.
+9. `supabase/migrations/20261130000000_play_store_readiness_and_fixes.sql`
+10. `supabase/seed.sql` (aman dijalankan ulang)
+11. `supabase/tests/order_flow_test.sql` untuk verifikasi. Hasilnya tabel 39 baris yang semuanya `LULUS`.
 
 SQL Editor akan menampilkan peringatan *destructive operation* (karena ada `revoke`/`delete` di dalam fungsi) dan *table without RLS* (untuk tabel *temp* hasil tes). Keduanya aman dikonfirmasi.
 

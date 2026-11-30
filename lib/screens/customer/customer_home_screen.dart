@@ -28,6 +28,7 @@ class CustomerHomeScreen extends StatefulWidget {
 class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBindingObserver {
   // index untuk bottom navbar
   int _currentIndex = 0;
+  late CustomerModel _customer = widget.customer;
   bool _isLoading = true; // status loading data awal
   String? _errorMessage;
   List<OrderModel> _orders = [];
@@ -43,7 +44,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBin
     WidgetsBinding.instance.addObserver(this);
     _loadData();
     // status cucian berubah di server -> muat ulang pesanan saja (tidak perlu refetch layanan)
-    _unsubscribe = OrderRepository.instance.watchOrders(_loadOrdersOnly, customerId: widget.customer.id);
+    _unsubscribe = OrderRepository.instance.watchOrders(_loadOrdersOnly, customerId: _customer.id);
   }
 
   // observer & langganan realtime dilepas saat halaman ditutup (lifecycle on destroy)
@@ -63,23 +64,29 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBin
     }
   }
 
-  // ambil pesanan milik pelanggan (dibatasi RLS), total pesanan, dan katalog layanan secara paralel
+  // ambil pesanan milik pelanggan (dibatasi RLS), total pesanan, katalog layanan, dan profil terbaru secara paralel
   Future<void> _loadData() async {
     try {
       final results = await Future.wait<Object?>([
-        OrderRepository.instance.fetchOrders(customerId: widget.customer.id),
+        OrderRepository.instance.fetchOrders(customerId: _customer.id),
         ServiceRepository.instance.fetchServices(),
         OrderRepository.instance
-            .fetchCustomerOrderCount(widget.customer.id)
+            .fetchCustomerOrderCount(_customer.id)
             .then<int?>((c) => c)
+            .catchError((_) => null),
+        AuthRepository.instance
+            .fetchCurrentProfile()
+            .then<CustomerModel?>((p) => p)
             .catchError((_) => null),
       ]);
       if (!mounted) return;
       final orders = results[0] as List<OrderModel>;
+      final freshProfile = results[3] as CustomerModel?;
       setState(() {
         _orders = orders;
         _services = (results[1] as List<ServiceModel>).where((s) => s.isActive).toList();
         _totalOrderCount = results[2] as int? ?? orders.length;
+        if (freshProfile != null) _customer = freshProfile;
         _errorMessage = null;
         _isLoading = false;
       });
@@ -97,9 +104,9 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBin
   Future<void> _loadOrdersOnly() async {
     try {
       final results = await Future.wait<Object?>([
-        OrderRepository.instance.fetchOrders(customerId: widget.customer.id),
+        OrderRepository.instance.fetchOrders(customerId: _customer.id),
         OrderRepository.instance
-            .fetchCustomerOrderCount(widget.customer.id)
+            .fetchCustomerOrderCount(_customer.id)
             .then<int?>((c) => c)
             .catchError((_) => null),
       ]);
@@ -182,13 +189,13 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBin
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Halo, ${widget.customer.name} 👋',
+                    'Halo, ${_customer.name} 👋',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87),
                   ),
                   Text(
-                    widget.customer.phone,
+                    _customer.phone,
                     style: const TextStyle(fontSize: 11, color: Colors.grey),
                   ),
                 ],
@@ -205,13 +212,14 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBin
         ],
       ),
 
-      // tampilkan loading indicator jika proses asinkron awal masih berjalan
+      // tampilkan loading indicator jika proses asinkron awal masih berjalan.
+      // IndexedStack menjaga posisi scroll dan draft form ganti password saat pindah tab.
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          // tab profil tidak perlu tarik untuk refresh
-          : _currentIndex == 2
-              ? ProfileScreen(customer: widget.customer, orderCount: _totalOrderCount ?? _orders.length)
-              : RefreshIndicator(
+          : IndexedStack(
+              index: _currentIndex,
+              children: [
+                RefreshIndicator(
                   onRefresh: _handleRefresh,
                   child: _errorMessage != null && _orders.isEmpty
                       ? ErrorStateView(
@@ -221,10 +229,23 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> with WidgetsBin
                             _loadData();
                           },
                         )
-                      : _currentIndex == 0
-                          ? _buildHomeTab(activeOrders)
-                          : _buildHistoryTab(pastOrders),
+                      : _buildHomeTab(activeOrders),
                 ),
+                RefreshIndicator(
+                  onRefresh: _handleRefresh,
+                  child: _errorMessage != null && _orders.isEmpty
+                      ? ErrorStateView(
+                          message: _errorMessage!,
+                          onRetry: () {
+                            setState(() => _isLoading = true);
+                            _loadData();
+                          },
+                        )
+                      : _buildHistoryTab(pastOrders),
+                ),
+                ProfileScreen(customer: _customer, orderCount: _totalOrderCount ?? _orders.length),
+              ],
+            ),
 
       // bottom navigation bar material 3
       bottomNavigationBar: Container(

@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../utils/format_date.dart';
+
 /// Mengubah error dari Supabase menjadi pesan yang siap ditampilkan ke pengguna.
 ///
 /// Fungsi RPC di database sudah mengirim pesan berbahasa Indonesia dengan kode:
@@ -7,6 +9,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// PT404 (404, tidak ditemukan), PT409 (409, konflik status / QR sudah dipakai).
 String apiErrorMessage(Object error, {required String fallback}) {
   if (error is PostgrestException) {
+    // jika QR sudah dipakai dan server mengirim timestamp UTC di details, format ke zona waktu lokal perangkat
+    if (error.hint == 'token_used' && error.details is String) {
+      final usedAt = DateTime.tryParse(error.details as String);
+      if (usedAt != null) {
+        return 'QR sudah pernah dipakai pada ${formatDayTime(usedAt)}';
+      }
+    }
     switch (error.code) {
       case 'PT404':
       case 'PT409':

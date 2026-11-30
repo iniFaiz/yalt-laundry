@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../models/customer_model.dart';
 import '../../repositories/auth_repository.dart';
+import '../login_screen.dart';
+import '../privacy_policy_screen.dart';
 
 /// Halaman profil pelanggan, ditampilkan sebagai tab ketiga di beranda pelanggan.
-/// Berisi data akun dan form ganti password.
+/// Berisi data akun, form ganti password, kebijakan privasi, dan hapus akun permanen.
 class ProfileScreen extends StatefulWidget {
   final CustomerModel customer;
   final int orderCount; // jumlah pesanan dari data server (dimuat beranda pelanggan)
@@ -37,6 +39,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _newPasswordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
+  }
+
+  // UUID 36 karakter dipersingkat agar ramah dibaca; ID pendek (mis. di tes) ditampilkan utuh
+  static String _formatCustomerId(String rawId) {
+    final isUuid = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+        .hasMatch(rawId);
+    if (!isUuid) return rawId;
+    return 'YALT-${rawId.substring(0, 8).toUpperCase()}';
   }
 
   // fungsi simpan password baru secara asinkron
@@ -88,12 +98,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     // kosongkan semua kolom form setelah berhasil
     _formKey.currentState!.reset();
+    _oldPasswordController.clear();
+    _newPasswordController.clear();
+    _confirmPasswordController.clear();
 
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         backgroundColor: Colors.green,
         content: Text('Password berhasil diubah. Gunakan password baru saat login berikutnya.'),
+      ),
+    );
+  }
+
+  // dialog konfirmasi hapus akun permanen (memenuhi Google Play Account Deletion Policy)
+  Future<void> _showDeleteAccountDialog() async {
+    final deleted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _DeleteAccountDialog(phone: widget.customer.phone),
+    );
+    if (deleted != true || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      const SnackBar(
+        backgroundColor: Colors.green,
+        content: Text('Akun dan data pribadi Anda telah dihapus secara permanen.'),
       ),
     );
   }
@@ -133,7 +170,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 4),
               const Text('Pelanggan', style: TextStyle(fontSize: 12, color: Colors.grey)),
               const Divider(height: 28),
-              _buildInfoRow(Icons.badge_outlined, 'ID Pelanggan', customer.id),
+              _buildInfoRow(Icons.badge_outlined, 'ID Pelanggan', _formatCustomerId(customer.id)),
               _buildInfoRow(Icons.phone_outlined, 'Nomor HP', customer.phone),
               _buildInfoRow(Icons.receipt_long_outlined, 'Jumlah Pesanan', '$orderCount pesanan'),
             ],
@@ -223,6 +260,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
         ),
+
+        const SizedBox(height: 22),
+
+        // PRIVASI & PENGHAPUSAN AKUN
+        const Text(
+          'Privasi & Akun',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87),
+        ),
+        const SizedBox(height: 12),
+        Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: Colors.grey.shade200),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.privacy_tip_outlined, color: Color(0xFF007BFF)),
+                title: const Text('Kebijakan Privasi'),
+                subtitle: const Text('Informasi data yang dikumpulkan dan keamanan'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.delete_forever_outlined, color: Colors.red),
+                title: const Text('Hapus Akun Permanen', style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600)),
+                subtitle: const Text('Hapus akun login dan data pribadi Anda dari YALT'),
+                trailing: const Icon(Icons.chevron_right, color: Colors.red),
+                onTap: _showDeleteAccountDialog,
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -275,6 +351,109 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ),
       validator: validator,
+    );
+  }
+}
+
+/// Dialog konfirmasi penghapusan akun permanen dengan verifikasi password.
+class _DeleteAccountDialog extends StatefulWidget {
+  final String phone;
+
+  const _DeleteAccountDialog({required this.phone});
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _passwordController = TextEditingController();
+  bool _obscure = true;
+  bool _isDeleting = false;
+  String? _errorMessage;
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    setState(() => _errorMessage = null);
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _isDeleting = true);
+    try {
+      await AuthRepository.instance.deleteAccount(widget.phone, _passwordController.text);
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } catch (e) {
+      debugPrint('Hapus akun gagal: $e');
+      if (!mounted) return;
+      setState(() {
+        _isDeleting = false;
+        _errorMessage = e is AuthFailure ? e.message : 'Gagal menghapus akun. Coba lagi.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('Hapus Akun Permanen'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Tindakan ini tidak dapat dibatalkan. Akun login, nama lengkap, dan nomor HP Anda akan dihapus permanen. '
+              'Riwayat pesanan yang sudah selesai akan dianonimkan untuk pembukuan outlet.',
+              style: TextStyle(fontSize: 13, height: 1.4),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _passwordController,
+              enabled: !_isDeleting,
+              obscureText: _obscure,
+              decoration: InputDecoration(
+                labelText: 'Masukkan Password Saat Ini',
+                prefixIcon: const Icon(Icons.lock_outline),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                suffixIcon: IconButton(
+                  icon: Icon(_obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                  tooltip: _obscure ? 'Tampilkan Password' : 'Sembunyikan Password',
+                  onPressed: () => setState(() => _obscure = !_obscure),
+                ),
+              ),
+              validator: (value) => (value ?? '').isEmpty ? 'Password wajib diisi' : null,
+            ),
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 12),
+              Text(_errorMessage!, style: const TextStyle(color: Colors.red, fontSize: 13)),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isDeleting ? null : () => Navigator.pop(context, false),
+          child: const Text('Batal'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+          onPressed: _isDeleting ? null : _submit,
+          child: _isDeleting
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : const Text('Hapus Permanen'),
+        ),
+      ],
     );
   }
 }

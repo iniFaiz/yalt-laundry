@@ -139,7 +139,19 @@ class CustomerScreenState extends State<CustomerScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(onRefresh: _loadCustomers, child: _buildList()),
+          : Column(
+              children: [
+                // kolom pencarian ditaruh di luar list agar fokus keyboard tidak hilang saat hasil 0
+                if (_customers.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: _buildSearchField(),
+                  ),
+                Expanded(
+                  child: RefreshIndicator(onRefresh: _loadCustomers, child: _buildList()),
+                ),
+              ],
+            ),
     );
   }
 
@@ -186,9 +198,8 @@ class CustomerScreenState extends State<CustomerScreen> {
     if (filtered.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         children: [
-          _buildSearchField(),
           EmptyStateView(
             message: 'Pelanggan tidak ditemukan untuk "${_searchQuery.trim()}"',
             icon: Icons.search_off,
@@ -197,14 +208,13 @@ class CustomerScreenState extends State<CustomerScreen> {
       );
     }
 
-    // ListView untuk menampilkan kolom pencarian + daftar pelanggan
+    // ListView untuk menampilkan daftar pelanggan
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 88), // ruang bawah untuk tombol mengambang
-      itemCount: filtered.length + 1,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 88), // ruang bawah untuk tombol mengambang
+      itemCount: filtered.length,
       itemBuilder: (context, index) {
-        if (index == 0) return _buildSearchField();
-        final customer = filtered[index - 1];
+        final customer = filtered[index];
         return Card(
           margin: const EdgeInsets.only(bottom: 12),
           child: ListTile(

@@ -14,8 +14,8 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // if admin go admin page
-    if (currentUser.role == 'Admin') {
-      return const AdminDashboard();
+    if (currentUser.isAdmin) {
+      return AdminDashboard(admin: currentUser);
     }
 
     // if user

@@ -1,0 +1,31 @@
+meta {
+  name: RPC Pelanggan Hapus Akun Sendiri
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{base_url}}/rest/v1/rpc/sp_delete_my_account
+  body: json
+  auth: bearer
+}
+
+headers {
+  apikey: {{publishable_key}}
+}
+
+auth:bearer {
+  token: {{self_delete_token}}
+}
+
+body:json {
+  {}
+}
+
+tests {
+  test("HTTP 200 & deleted true", function() {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().deleted).to.equal(true);
+    expect(res.getBody().id).to.equal(bru.getVar("self_delete_id"));
+  });
+}

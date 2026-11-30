@@ -1,0 +1,33 @@
+meta {
+  name: Login Pelanggan Sementara
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{base_url}}/auth/v1/token?grant_type=password
+  body: json
+  auth: none
+}
+
+params:query {
+  grant_type: password
+}
+
+headers {
+  apikey: {{publishable_key}}
+}
+
+body:json {
+  {
+    "email": "{{self_delete_phone}}@yalt.test",
+    "password": "{{demo_password}}"
+  }
+}
+
+tests {
+  test("HTTP 200", function() {
+    expect(res.getStatus()).to.equal(200);
+    bru.setVar("self_delete_token", res.getBody().access_token);
+  });
+}

@@ -172,11 +172,12 @@ class OrderModel {
         .toList()
       ..sort((a, b) => a.changedAt.compareTo(b.changedAt));
 
+    final customerId = json['customer_id'] as String? ?? '';
     return OrderModel(
       id: json['id'] as String,
       code: json['order_code'] as String,
-      customerId: json['customer_id'] as String,
-      customerName: customer?['full_name'] as String? ?? '-',
+      customerId: customerId,
+      customerName: customer?['full_name'] as String? ?? (customerId.isEmpty ? 'Pelanggan Terhapus' : '-'),
       customerPhone: customer?['phone'] as String? ?? '-',
       status: json['status'] as String,
       totalPrice: _toDouble(json['total_amount']),

@@ -15,8 +15,8 @@ truncate yalt_test_results;
 do $$
 declare
   c_admin  constant uuid := '00000000-0000-4000-a000-000000000001';
-  c_cust_a constant uuid := '00000000-0000-4000-a000-000000000002'; -- Prabowo
-  c_cust_b constant uuid := '00000000-0000-4000-a000-000000000003'; -- Jokowi
+  c_cust_a constant uuid := '00000000-0000-4000-a000-000000000002'; -- Budi Santoso
+  c_cust_b constant uuid := '00000000-0000-4000-a000-000000000003'; -- Siti Rahma
 
   n text[] := '{}';     -- nama tes
   p boolean[] := '{}';  -- lulus?
@@ -445,6 +445,51 @@ begin
     end;
     n := n || 'Hardening: catatan pesanan > 500 karakter ditolak (22023)'::text;
     p := p || v_ok; d := d || v_detail;
+
+    -- 37 sp_delete_my_account: admin tidak boleh menghapus dirinya sendiri ----
+    begin
+      perform public.sp_delete_my_account();
+      v_ok := false; v_detail := 'admin tidak ditolak';
+    exception when others then
+      v_ok := sqlstate = '42501'; v_detail := sqlstate || ' ' || sqlerrm;
+    end;
+    n := n || 'sp_delete_my_account: admin ditolak menghapus dirinya sendiri (42501)'::text;
+    p := p || v_ok; d := d || v_detail;
+
+    -- 38 sp_delete_my_account: ditolak jika masih ada pesanan aktif ----------
+    v_json := public.admin_create_customer('Pelanggan Hapus', '089900007777', 'rahasia1');
+    v_new_customer := (v_json ->> 'id')::uuid;
+    v_order := public.sp_create_order(v_new_customer, jsonb_build_array(jsonb_build_object('service_id', v_svc1.id, 'weight_kg', 1)));
+    v_order2_id := (v_order ->> 'id')::uuid;
+    perform set_config('request.jwt.claims', json_build_object('sub', v_new_customer, 'role', 'authenticated')::text, true);
+    begin
+      perform public.sp_delete_my_account();
+      v_ok := false; v_detail := 'tidak ditolak saat ada pesanan aktif';
+    exception when others then
+      v_ok := sqlstate = 'PT409'; v_detail := sqlstate || ' ' || sqlerrm;
+    end;
+    n := n || 'sp_delete_my_account: ditolak jika masih ada cucian aktif (PT409)'::text;
+    p := p || v_ok; d := d || v_detail;
+
+    -- 39 sp_delete_my_account: berhasil setelah pesanan selesai & pesanan teranonimkan
+    perform set_config('request.jwt.claims', json_build_object('sub', c_admin, 'role', 'authenticated')::text, true);
+    perform public.sp_update_order_status(v_order2_id, 'dicuci');
+    perform public.sp_update_order_status(v_order2_id, 'siap_diambil');
+    perform set_config('request.jwt.claims', json_build_object('sub', v_new_customer, 'role', 'authenticated')::text, true);
+    v_token := public.sp_get_pickup_token(v_order2_id) ->> 'pickup_token';
+    perform set_config('request.jwt.claims', json_build_object('sub', c_admin, 'role', 'authenticated')::text, true);
+    perform public.sp_pickup_order(v_token);
+
+    perform set_config('request.jwt.claims', json_build_object('sub', v_new_customer, 'role', 'authenticated')::text, true);
+    v_json := public.sp_delete_my_account();
+    perform set_config('role', 'none', true);
+    v_ok := (v_json ->> 'deleted')::boolean
+      and not exists (select 1 from auth.users where id = v_new_customer)
+      and not exists (select 1 from public.profiles where id = v_new_customer)
+      and exists (select 1 from public.orders where id = v_order2_id and customer_id is null);
+    perform set_config('role', 'authenticated', true);
+    n := n || 'sp_delete_my_account: akun & profil terhapus permanen, pesanan selesai teranonimkan'::text;
+    p := p || v_ok; d := d || v_json::text;
 
     -- batalkan semua data tes
     raise exception using errcode = 'P0099', message = 'rollback_test_data';

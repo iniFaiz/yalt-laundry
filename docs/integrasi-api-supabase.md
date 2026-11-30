@@ -127,8 +127,8 @@ File: `supabase/seed.sql`
 | Akun | Nomor HP | Password | Role |
 |---|---|---|---|
 | Admin YALT | 081111111111 | ayamgoreng | admin |
-| Prabowo | 081234567890 | ayamgoreng | customer |
-| Jokowi | 089876543210 | ayamgoreng | customer |
+| Budi Santoso | 081234567890 | ayamgoreng | customer |
+| Siti Rahma | 089876543210 | ayamgoreng | customer |
 
 Seed bisa dijalankan ulang tanpa data dobel (`on conflict do nothing`).
 
@@ -310,15 +310,16 @@ Hasil: **HTTP 200**, 4 layanan. Di app versi web, request yang sama juga terliha
 
 ## 9. Keterbatasan saat ini
 
-Sudah diselesaikan pada 7 Nov 2026:
+Sudah diselesaikan:
 - ~~Pelanggan yang ditambahkan admin belum bisa login~~. Sekarang dibuat lewat RPC `admin_create_customer` (akun login + profil). Sejak 18 Nov 2026 password awal wajib diisi admin, tidak ada password bawaan.
 - ~~Pesanan, timeline, dan QR masih dummy~~. Sekarang memakai RPC `sp_create_order`, `sp_update_order_status`, `sp_get_pickup_token`, `sp_pickup_order`, ditambah Realtime.
 - ~~Kasir POS & beranda pelanggan membaca list layanan bersama~~. Sekarang setiap halaman mengambil data layanan sendiri dari API.
+- ~~Sesi login tidak diingat~~. Sekarang sesi otomatis dipulihkan saat app dibuka lewat `_AuthGate` (dan tetap aman saat offline).
+- ~~"ID Pelanggan" di tab Profil tampil sebagai UUID panjang~~. Sekarang UUID dipersingkat menjadi format `YALT-XXXXXXXX`.
+- ~~Pendaftaran akun publik~~. Sudah diblokir di trigger `handle_new_user` dan pengaturan Supabase Auth.
 
 Yang masih tersisa:
-- **Sesi login tidak diingat**: setiap app dibuka ulang, pengguna harus login lagi.
-- "ID Pelanggan" di tab Profil tampil sebagai UUID yang panjang.
-- Pendaftaran akun publik sebaiknya dimatikan di **Authentication → Sign In / Providers → Allow new users to sign up**.
+- Pembuatan akun pelanggan melalui `admin_create_customer` menulis langsung ke tabel `auth.users` (di dokumentasikan di README); untuk jangka panjang bisa dipindah ke Edge Function + Admin Auth API.
 
 ---
 

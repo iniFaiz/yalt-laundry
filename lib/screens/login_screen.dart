@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../widgets/app_logo.dart';
 import '../repositories/auth_repository.dart';
 import 'home_screen.dart';
+import 'privacy_policy_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -321,6 +322,20 @@ class _LoginScreenState extends State<LoginScreen> {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextButton.icon(
+                    onPressed: _isLoading
+                        ? null
+                        : () => Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
+                            ),
+                    icon: const Icon(Icons.privacy_tip_outlined, size: 16),
+                    label: const Text(
+                      'Kebijakan Privasi',
+                      style: TextStyle(fontSize: 13),
                     ),
                   ),
                 ],

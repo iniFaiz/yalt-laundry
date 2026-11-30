@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../models/customer_model.dart';
 import '../../models/order_model.dart';
 import '../../models/service_model.dart';
@@ -460,6 +461,7 @@ class OrderEntryScreenState extends State<OrderEntryScreen> {
                   child: TextField(
                     controller: item.weightController,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
                     decoration: InputDecoration(
                       hintText: 'Contoh: 3.5',
                       prefixIcon: const Icon(Icons.scale),

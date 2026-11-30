@@ -18,8 +18,8 @@ class FakeBackend {
 
   final List<CustomerModel> users = [
     CustomerModel(id: 'ADM-01', name: 'Admin YALT', phone: '081111111111', role: 'Admin'),
-    CustomerModel(id: 'CUST-01', name: 'Prabowo', phone: '081234567890'),
-    CustomerModel(id: 'CUST-02', name: 'Jokowi', phone: '089876543210'),
+    CustomerModel(id: 'CUST-01', name: 'Budi Santoso', phone: '081234567890'),
+    CustomerModel(id: 'CUST-02', name: 'Siti Rahma', phone: '089876543210'),
   ];
 
   final List<ServiceModel> services = [
@@ -99,11 +99,26 @@ PostgrestException _error(String code, String message, [String? hint]) =>
 class FakeAuthRepository extends AuthRepository {
   final FakeBackend db;
   CustomerModel? savedUser;
+  bool failRestoreWithNetworkError;
 
-  FakeAuthRepository(this.db, {this.savedUser});
+  FakeAuthRepository(this.db, {this.savedUser, this.failRestoreWithNetworkError = false});
 
   @override
-  Future<CustomerModel?> restoreSession() async => savedUser;
+  Future<CustomerModel?> restoreSession() async {
+    if (failRestoreWithNetworkError) {
+      throw const AuthFailure(
+        'Tidak dapat terhubung ke server. Periksa koneksi internet lalu coba lagi.',
+        code: 'network_error',
+      );
+    }
+    return savedUser;
+  }
+
+  @override
+  Future<CustomerModel?> fetchCurrentProfile() async {
+    if (savedUser == null) return null;
+    return db.users.where((u) => u.id == savedUser!.id).firstOrNull;
+  }
 
   @override
   Future<CustomerModel> signIn(String phone, String password) async {
@@ -126,6 +141,27 @@ class FakeAuthRepository extends AuthRepository {
       throw const AuthFailure('Password lama salah');
     }
     db.passwords[phone] = newPassword;
+  }
+
+  @override
+  Future<void> deleteAccount(String phone, String password) async {
+    final user = db.users.where((u) => u.phone == phone.trim()).firstOrNull;
+    if (user == null || db.passwords[user.phone] != password) {
+      throw const AuthFailure('Password salah');
+    }
+    if (user.isAdmin) {
+      throw const AuthFailure('Akun admin tidak dapat dihapus melalui aplikasi', code: 'delete_failed');
+    }
+    final hasActive = db.orders.any((o) => o.customerId == user.id && o.isActive);
+    if (hasActive) {
+      throw const AuthFailure(
+        'Akun tidak dapat dihapus karena masih ada cucian yang sedang berlangsung. Ambil semua cucian terlebih dahulu.',
+        code: 'delete_failed',
+      );
+    }
+    db.users.removeWhere((u) => u.id == user.id);
+    db.passwords.remove(user.phone);
+    savedUser = null;
   }
 }
 

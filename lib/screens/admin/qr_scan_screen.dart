@@ -20,6 +20,7 @@ class _QrScanScreenState extends State<QrScanScreen> {
   );
   final TextEditingController _manualController = TextEditingController();
   bool _handled = false; // cegah pop dua kali saat kamera membaca QR beruntun
+  DateTime? _lastInvalidWarningAt; // cooldown 2 detik agar QR non-YALT tidak spam SnackBar
 
   @override
   void dispose() {
@@ -34,10 +35,14 @@ class _QrScanScreenState extends State<QrScanScreen> {
       final raw = barcode.rawValue;
       if (raw == null) continue;
       if (!raw.toLowerCase().startsWith(OrderRepository.qrPrefix)) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Ini bukan QR pengambilan YALT')),
-        );
+        final now = DateTime.now();
+        if (_lastInvalidWarningAt == null || now.difference(_lastInvalidWarningAt!) >= const Duration(seconds: 2)) {
+          _lastInvalidWarningAt = now;
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Ini bukan QR pengambilan YALT')),
+          );
+        }
         return;
       }
       _handled = true;
@@ -89,44 +94,50 @@ class _QrScanScreenState extends State<QrScanScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          AspectRatio(
-            aspectRatio: 1,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  MobileScanner(
-                    controller: _controller,
-                    onDetect: _onDetect,
-                    errorBuilder: (context, error) => Container(
-                      color: Colors.black87,
-                      padding: const EdgeInsets.all(24),
-                      alignment: Alignment.center,
-                      child: Text(
-                        'Kamera tidak dapat dibuka (${error.errorCode.name}).\n'
-                        'Izinkan akses kamera, atau masukkan token secara manual di bawah.',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                    ),
-                  ),
-                  // bingkai bidik
-                  IgnorePointer(
-                    child: Center(
-                      child: FractionallySizedBox(
-                        widthFactor: 0.7,
-                        heightFactor: 0.7,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            border: Border.all(color: Colors.white, width: 3),
-                            borderRadius: BorderRadius.circular(16),
+          // batasi lebar agar tetap proporsional di tablet / mode landscape (Android 16 large screens)
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      MobileScanner(
+                        controller: _controller,
+                        onDetect: _onDetect,
+                        errorBuilder: (context, error) => Container(
+                          color: Colors.black87,
+                          padding: const EdgeInsets.all(24),
+                          alignment: Alignment.center,
+                          child: Text(
+                            'Kamera tidak dapat dibuka (${error.errorCode.name}).\n'
+                            'Izinkan akses kamera, atau masukkan token secara manual di bawah.',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.white),
                           ),
                         ),
                       ),
-                    ),
+                      // bingkai bidik
+                      IgnorePointer(
+                        child: Center(
+                          child: FractionallySizedBox(
+                            widthFactor: 0.7,
+                            heightFactor: 0.7,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                border: Border.all(color: Colors.white, width: 3),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),

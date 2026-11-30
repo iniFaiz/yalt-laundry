@@ -9,10 +9,10 @@ class ServiceScreen extends StatefulWidget {
   const ServiceScreen({super.key});
 
   @override
-  State<ServiceScreen> createState() => _ServiceScreenState();
+  State<ServiceScreen> createState() => ServiceScreenState();
 }
 
-class _ServiceScreenState extends State<ServiceScreen> {
+class ServiceScreenState extends State<ServiceScreen> {
   final ServiceRepository _repository = ServiceRepository.instance;
 
   // list layanan, isinya diambil dari API
@@ -28,6 +28,9 @@ class _ServiceScreenState extends State<ServiceScreen> {
     super.initState();
     _loadServices();
   }
+
+  // dipanggil saat admin berpindah kembali ke tab Layanan
+  Future<void> refresh() => _loadServices();
 
   // ambil data master layanan dari Supabase (GET /rest/v1/services)
   Future<void> _loadServices() async {

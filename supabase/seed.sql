@@ -14,8 +14,8 @@ on conflict ((lower(name))) do update set duration_hours = excluded.duration_hou
 with demo_users (id, phone, full_name, app_role) as (
   values
     ('00000000-0000-4000-a000-000000000001'::uuid, '081111111111', 'Admin YALT', 'admin'),
-    ('00000000-0000-4000-a000-000000000002'::uuid, '081234567890', 'Prabowo', 'customer'),
-    ('00000000-0000-4000-a000-000000000003'::uuid, '089876543210', 'Jokowi', 'customer')
+    ('00000000-0000-4000-a000-000000000002'::uuid, '081234567890', 'Budi Santoso', 'customer'),
+    ('00000000-0000-4000-a000-000000000003'::uuid, '089876543210', 'Siti Rahma', 'customer')
 )
 insert into auth.users (
   instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -25,7 +25,7 @@ insert into auth.users (
 )
 select
   '00000000-0000-0000-0000-000000000000', id, 'authenticated', 'authenticated',
-  phone || '@yalt.test', extensions.crypt('ayamgoreng', extensions.gen_salt('bf')), now(),
+  phone || '@yalt.test', extensions.crypt('ayamgoreng', extensions.gen_salt('bf', 10)), now(),
   jsonb_build_object('provider', 'email', 'providers', jsonb_build_array('email'), 'app_role', app_role),
   jsonb_build_object('full_name', full_name, 'phone', phone),
   now(), now(),

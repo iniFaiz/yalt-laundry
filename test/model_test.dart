@@ -2,9 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:my_app/models/customer_model.dart';
 import 'package:my_app/models/order_model.dart';
 import 'package:my_app/models/service_model.dart';
+import 'package:my_app/repositories/api_error.dart';
 import 'package:my_app/repositories/order_repository.dart';
 import 'package:my_app/utils/format_date.dart';
 import 'package:my_app/utils/format_rupiah.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 // contoh JSON hasil GET /rest/v1/orders?select=...,customer:profiles(...),order_items(...),order_status_histories(...)
 Map<String, dynamic> _orderJson({String status = 'dicuci'}) => {
@@ -17,7 +19,7 @@ Map<String, dynamic> _orderJson({String status = 'dicuci'}) => {
       'estimated_completion_at': '2026-11-09T06:00:00+00:00',
       'pickup_token_used_at': status == 'diambil' ? '2026-11-09T07:00:00+00:00' : null,
       'created_at': '2026-11-07T06:00:00+00:00',
-      'customer': {'id': '00000000-0000-4000-a000-000000000002', 'full_name': 'Prabowo', 'phone': '081234567890'},
+      'customer': {'id': '00000000-0000-4000-a000-000000000002', 'full_name': 'Budi Santoso', 'phone': '081234567890'},
       'order_items': [
         {
           'id': 'a',
@@ -45,7 +47,7 @@ void main() {
     test('fromJson membaca pesanan, item, dan riwayat dari PostgREST', () {
       final order = OrderModel.fromJson(_orderJson());
       expect(order.code, 'ORD-00007');
-      expect(order.customerName, 'Prabowo');
+      expect(order.customerName, 'Budi Santoso');
       expect(order.items, hasLength(2));
       expect(order.weight, 3.5);
       expect(order.serviceName, 'Cuci Kering, Cuci Kilat');
@@ -146,11 +148,32 @@ void main() {
 
     test('fromJson membaca baris profiles / customer_summary_view', () {
       final admin = CustomerModel.fromJson({'id': 'a', 'full_name': 'Admin YALT', 'phone': '081111111111', 'role': 'admin'});
-      final customer = CustomerModel.fromJson({'id': 'c', 'full_name': 'Jokowi', 'phone': '089876543210', 'order_count': 3});
+      final customer = CustomerModel.fromJson({'id': 'c', 'full_name': 'Siti Rahma', 'phone': '089876543210', 'order_count': 3});
       expect(admin.isAdmin, isTrue);
       expect(customer.isAdmin, isFalse);
       expect(customer.orderCount, 3);
     });
+  });
+
+  test('OrderModel.fromJson mendukung pesanan teranonimkan (customer_id null)', () {
+    final json = _orderJson(status: 'diambil')
+      ..['customer_id'] = null
+      ..['customer'] = null;
+    final order = OrderModel.fromJson(json);
+    expect(order.customerId, '');
+    expect(order.customerName, 'Pelanggan Terhapus');
+    expect(order.customerPhone, '-');
+  });
+
+  test('apiErrorMessage memformat waktu lokal saat token_used menyertakan details ISO-8601', () {
+    const err = PostgrestException(
+      message: 'QR sudah pernah dipakai pada 07-11-2026 14:22 WIB',
+      code: 'PT409',
+      hint: 'token_used',
+      details: '2026-11-07T07:22:00Z',
+    );
+    final msg = apiErrorMessage(err, fallback: 'fallback');
+    expect(msg, 'QR sudah pernah dipakai pada ${formatDayTime(DateTime.parse('2026-11-07T07:22:00Z'))}');
   });
 
   test('formatRupiah memakai pemisah ribuan dan aman untuk angka negatif', () {

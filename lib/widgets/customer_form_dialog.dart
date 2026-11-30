@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/customer_model.dart';
 import '../repositories/customer_repository.dart';
 
@@ -105,9 +106,11 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
             TextFormField(
               controller: _nameController,
               enabled: !_isSaving,
+              maxLength: 100,
               decoration: const InputDecoration(
                 labelText: 'Nama Lengkap',
                 prefixIcon: Icon(Icons.person),
+                counterText: '',
               ),
               // validasi nama memakai fungsi dari model
               validator: (value) => CustomerModel.validateName(value ?? ''),
@@ -117,10 +120,13 @@ class _CustomerFormDialogState extends State<CustomerFormDialog> {
               controller: _phoneController,
               enabled: !_isSaving,
               keyboardType: TextInputType.phone,
-              decoration: InputDecoration(
+              maxLength: 13,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
                 labelText: 'Nomor HP / WhatsApp',
-                prefixIcon: const Icon(Icons.phone),
+                prefixIcon: Icon(Icons.phone),
                 hintText: '08...',
+                counterText: '',
                 helperMaxLines: 2,
                 helperText: 'Nomor HP juga dipakai pelanggan untuk login',
               ),
